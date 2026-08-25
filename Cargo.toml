@@ -1,0 +1,42 @@
+[workspace]
+members = ["firmware/pico1", "firmware/pico2", "sinput-hid"]
+resolver = "3"
+
+[package]
+name = "pico-controller"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "FIRST Driver Status Button Board firmware for Raspberry Pi Pico boards"
+license = "MIT-0"
+repository = "https://github.com/ThadHouse/DsButtonBoard"
+
+[dependencies]
+sinput-hid = { path = "sinput-hid" }
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
+defmt = "1.0"
+embassy-executor = { version = "0.10.0", features = ["defmt"] }
+embassy-futures = "0.1.2"
+embassy-rp = { version = "0.10.0", features = ["critical-section-impl", "defmt", "executor-thread", "time-driver"] }
+embassy-sync = { version = "0.8.0", features = ["defmt"] }
+embassy-time = { version = "0.5.1", features = ["defmt"] }
+embassy-usb = { version = "0.6.0", features = ["defmt"] }
+smart-leds = "0.4.0"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = "s"
+panic = "abort"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

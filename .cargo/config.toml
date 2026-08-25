@@ -1,0 +1,15 @@
+[alias]
+build-pico = "build --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+flash-pico = "run --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+build-pico1 = "build --release --package pico-controller-pico1 --target thumbv6m-none-eabi"
+flash-pico1 = "run --release --package pico-controller-pico1 --target thumbv6m-none-eabi"
+build-pico2 = "build --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+flash-pico2 = "run --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+
+[target.thumbv6m-none-eabi]
+linker = "flip-link"
+runner = ["probe-rs", "run", "--chip", "RP2040", "--log-format=oneline"]
+
+[target.thumbv8m.main-none-eabihf]
+linker = "flip-link"
+runner = ["probe-rs", "run", "--chip", "RP235x", "--log-format=oneline"]

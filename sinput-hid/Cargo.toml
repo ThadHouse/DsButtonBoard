@@ -1,0 +1,23 @@
+[package]
+name = "sinput-hid"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "A no_std Rust implementation of the SINPUT HID gamepad protocol"
+license = "MIT-0"
+publish = false
+repository = "https://github.com/ThadHouse/pico_controller_rs"
+keywords = ["embedded", "gamepad", "hid", "sinput", "usb"]
+categories = ["embedded", "no-std"]
+
+[lib]
+name = "sinput_hid"
+
+[dependencies]
+
+[lints.rust]
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"
