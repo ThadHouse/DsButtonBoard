@@ -1,5 +1,5 @@
 [workspace]
-members = ["firmware/pico1", "firmware/pico2", "sinput-hid"]
+members = ["firmware/pico1", "firmware/pico2", "sinput-hid", "xtask"]
 resolver = "3"
 
 [package]

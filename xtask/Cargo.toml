@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+cargo_metadata = "0.19"
+# The library and RP2350 support are not yet published on crates.io.
+elf2uf2-core = { git = "https://github.com/JoNil/elf2uf2-rs", rev = "f14bf2d981772cd9fbe5bac33b685719caac1add" }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

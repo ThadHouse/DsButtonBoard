@@ -87,6 +87,7 @@ pico_controller_rs/
 |   |-- pico1/       # RP2040 entry point and memory map
 |   `-- pico2/       # RP2350 entry point and memory map
 |-- sinput-hid/      # In-tree, transport-independent SINPUT implementation
+|-- xtask/           # Host build task for ELF-to-UF2 conversion
 `-- src/
     |-- firmware.rs  # Shared Embassy USB, GPIO, and WS2812 runtime
     `-- lib.rs       # Pin/control assignments and device configuration
@@ -107,11 +108,16 @@ cargo install flip-link --locked
 cargo install probe-rs-tools --locked
 ```
 
-Raspberry Pi `picotool` 2.x is optional for BOOTSEL/UF2 workflows.
+UF2 conversion uses the `elf2uf2-core` library from
+[`elf2uf2-rs`](https://github.com/JoNil/elf2uf2-rs). Cargo fetches and builds it
+automatically; no separate UF2 tool installation is needed. The dependency is
+pinned to a Git revision because the library and RP2350 support are not yet
+published on crates.io.
 
 ## Build and flash
 
-Build either release firmware. Cargo invokes `flip-link` automatically.
+Build either release firmware and its drag-and-drop UF2. Cargo invokes
+`flip-link` and then converts the linked ELF automatically.
 
 ```powershell
 cargo build-pico1
@@ -139,17 +145,23 @@ Remove-Item Env:DEFMT_LOG
 
 `panic-probe` sends panic details through the same RTT channel.
 
-To create a drag-and-drop UF2 with `picotool`:
+The build aliases use a host-side Cargo task to convert the ELF after a
+successful build. Plain `cargo build` and the SWD flash commands produce only
+the ELF. To create a debug UF2 or pass additional Cargo build options:
 
 ```powershell
-.\scripts\build-uf2.ps1 -Board pico1
-.\scripts\build-uf2.ps1 -Board pico2
+cargo xtask pico1
+cargo xtask pico2 --release --locked
 ```
 
-The UF2 files are written beneath the corresponding target directory:
+The release UF2 files are written beside the ELF files:
 
 - `target\thumbv6m-none-eabi\release\pico-controller-pico1.uf2`
 - `target\thumbv8m.main-none-eabihf\release\pico-controller-pico2.uf2`
+
+Custom Cargo target directories and profiles are supported; the task uses the
+executable path reported by Cargo. Hold BOOTSEL while connecting the board over
+USB, then copy the matching UF2 to the mounted board drive.
 
 ## Tests
 

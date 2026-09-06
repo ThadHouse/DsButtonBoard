@@ -1,9 +1,10 @@
 [alias]
-build-pico = "build --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+xtask = "run --package xtask --"
+build-pico = "run --package xtask -- pico2 --release"
 flash-pico = "run --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
-build-pico1 = "build --release --package pico-controller-pico1 --target thumbv6m-none-eabi"
+build-pico1 = "run --package xtask -- pico1 --release"
 flash-pico1 = "run --release --package pico-controller-pico1 --target thumbv6m-none-eabi"
-build-pico2 = "build --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
+build-pico2 = "run --package xtask -- pico2 --release"
 flash-pico2 = "run --release --package pico-controller-pico2 --target thumbv8m.main-none-eabihf"
 
 [target.thumbv6m-none-eabi]
