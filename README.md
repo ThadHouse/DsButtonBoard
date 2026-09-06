@@ -172,6 +172,14 @@ formatting, and SINPUT protocol have host tests:
 cargo test --workspace
 ```
 
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) runs on pushes, pull requests, and
+manual dispatch. It checks formatting, runs the host tests, and builds release
+firmware and UF2 files for both Pico and Pico 2 using the Cargo build task.
+Successful firmware jobs upload `firmware-pico1` and `firmware-pico2` artifacts
+containing the corresponding UF2 files.
+
 ## License
 
 MIT-0. See `LICENSE`.

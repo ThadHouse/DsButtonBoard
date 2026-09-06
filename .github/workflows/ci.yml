@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Host tests and formatting
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Run host tests
+        run: cargo test --workspace --locked
+
+  firmware:
+    name: Firmware (${{ matrix.board }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: pico1
+            target: thumbv6m-none-eabi
+          - board: pico2
+            target: thumbv8m.main-none-eabihf
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.board }}
+
+      - name: Install linker
+        run: cargo install flip-link --version 0.1.12 --locked
+
+      - name: Build release firmware and UF2
+        # Lock dependencies for both the host task and its firmware build.
+        run: |
+          cargo run --locked --package xtask -- ${{ matrix.board }} --release --locked
+          test -s target/${{ matrix.target }}/release/pico-controller-${{ matrix.board }}.uf2
+
+      - name: Upload UF2
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-${{ matrix.board }}
+          path: target/${{ matrix.target }}/release/pico-controller-${{ matrix.board }}.uf2
+          if-no-files-found: error
