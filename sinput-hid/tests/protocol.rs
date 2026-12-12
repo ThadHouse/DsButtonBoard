@@ -263,6 +263,27 @@ fn output_commands_invoke_hooks() {
 }
 
 #[test]
+fn session_reset_clears_leds_and_discards_a_pending_feature_reply() {
+    let mut engine = Sinput::new(DeviceConfig::default(), RecordingHooks::default());
+    engine.handle_output_report(&[0x03, 0x03, 1]).unwrap();
+    engine
+        .handle_output_report(&[0x03, 0x04, 0xff, 0, 0, 0])
+        .unwrap();
+    engine.handle_output_report(&[0x03, 0x02]).unwrap();
+
+    engine.reset_session();
+
+    assert_eq!(engine.hooks().player_leds, Some(0));
+    assert_eq!(engine.hooks().joystick_rgb, Some(0));
+    assert_eq!(engine.generate_input_report()[0], 0x01);
+
+    engine.handle_output_report(&[0x03, 0x03, 1]).unwrap();
+    engine.handle_output_report(&[0x03, 0x02]).unwrap();
+    assert_eq!(engine.hooks().player_leds, Some(1));
+    assert_eq!(engine.generate_input_report()[0], 0x02);
+}
+
+#[test]
 fn malformed_output_is_rejected_without_a_callback() {
     let mut engine = Sinput::new(DeviceConfig::default(), RecordingHooks::default());
 

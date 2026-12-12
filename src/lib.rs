@@ -3,6 +3,9 @@
 #[cfg(all(target_arch = "arm", target_os = "none"))]
 pub mod firmware;
 
+#[cfg(any(test, all(target_arch = "arm", target_os = "none")))]
+mod hid_output;
+
 use sinput_hid::{
     Button, ButtonCapabilities, DeviceConfig, FaceButtonStyle, GamepadFormat, GamepadType,
     JoystickCapabilities, LedCapabilities, MotionCapabilities, TouchpadCapabilities,

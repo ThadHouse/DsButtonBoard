@@ -2,7 +2,7 @@ use core::cmp::min;
 
 use crate::{
     ConfigStatus, ConnectionStatus, DeviceConfig, GamepadInput, HapticChannel, Hooks, Motion,
-    RumbleChannel, StereoHaptics, StereoRumble, Touchpads,
+    RumbleChannel, StereoHaptics, StereoRumble, Touchpads, descriptors::OUTPUT_REPORT_ID,
 };
 
 /// Length of every SINPUT device-to-host report.
@@ -10,8 +10,6 @@ pub const INPUT_REPORT_LEN: usize = 64;
 
 const INPUT_REPORT_ID: u8 = 0x01;
 const FEATURE_REPORT_ID: u8 = 0x02;
-const OUTPUT_REPORT_ID: u8 = 0x03;
-
 const COMMAND_HAPTIC: u8 = 0x01;
 const COMMAND_FEATURES: u8 = 0x02;
 const COMMAND_PLAYER_LED: u8 = 0x03;
@@ -120,6 +118,13 @@ impl<H: Hooks> Sinput<H> {
     /// Consumes the engine and returns its hook implementation.
     pub fn into_hooks(self) -> H {
         self.hooks
+    }
+
+    /// Discards a pending feature reply, clears the player assignment, and turns off RGB.
+    pub fn reset_session(&mut self) {
+        self.feature_requested = false;
+        self.hooks.set_player_leds(0);
+        self.hooks.set_joystick_rgb(0);
     }
 
     /// Builds the next 64-byte device-to-host report.

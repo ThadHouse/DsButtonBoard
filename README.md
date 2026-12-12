@@ -1,21 +1,47 @@
 # FIRST Driver Status Button Board
 
-Firmware for a team-ready USB button board built on either a Raspberry Pi Pico
-(RP2040) or Pico 2 (RP2350). The board presents itself as a SINPUT controller named
-`Button Board`, exposes 23 active-low digital controls to SDL, and shows both
-driver-station assignment and joystick color on dedicated LEDs. The onboard LED
-acts as a firmware heartbeat.
+Firmware for a USB button board built on a Raspberry Pi Pico (RP2040) or Pico 2
+(RP2350). The board presents itself as a SINPUT controller named `Button Board`,
+reports 23 active-low digital inputs, and shows Driver Station assignment and
+joystick color on dedicated LEDs. The onboard LED acts as a firmware heartbeat.
 
-The firmware uses Embassy for its async runtime, USB, GPIO, and PIO support. It
-also uses `flip-link` for stack-overflow protection and `defmt` over probe-rs RTT
-for logging and panic diagnostics.
+## Install or update over USB
+
+You can install the firmware or update an existing board with a board-specific
+UF2 file, a USB data cable, and access to **BOOTSEL**.
+
+| Board | CI artifact | Firmware file | BOOTSEL drive |
+| --- | --- | --- | --- |
+| Raspberry Pi Pico (RP2040) | `firmware-pico1` | `pico-controller-pico1.uf2` | `RPI-RP2` |
+| Raspberry Pi Pico 2 (RP2350) | `firmware-pico2` | `pico-controller-pico2.uf2` | `RP2350` |
+
+1. Sign in to GitHub and open a successful `main` run. Download the matching
+   artifact from **Artifacts** at the bottom of the run and extract the UF2 from
+   the ZIP. [Actions → CI](https://github.com/ThadHouse/DsButtonBoard/actions/workflows/ci.yml)
+2. Unplug the board, hold **BOOTSEL**, and reconnect it over USB. Release the
+   button when the drive appears.
+3. Copy the matching `.uf2` file to the drive. The drive ejects automatically and
+   the board reboots. You can repeat these steps to restore an earlier UF2.
+   [Raspberry Pi BOOTSEL instructions](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+4. Check that the onboard LED shows its heartbeat and that `Button Board`
+   appears in the Driver Station's joystick view. Press and release each wired
+   button and verify the intended input. Assign the expected slot and check
+   that the correct-slot LED lights. Move the board to a different slot and
+   check the wrong-slot LED. If the board has an RGB LED, check it when the host
+   sets a joystick color.
+
+The CI builds use the pin assignments below and expect the first Driver Station
+slot. If an artifact has expired or you need different settings, use the
+[source build instructions](#build-from-source). This project targets the
+non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
 
 ## Driver Station classification
 
+Support for this board was introduced in
+[FIRST Driver Station 2027 Alpha 7](https://github.com/wpilibsuite/FirstDriverStation-Public/releases/tag/v2027.0.0-alpha-7).
 The SINPUT feature response intentionally sets `sub_product` to `0x1F`. This
-makes the FIRST Driver Station list the Button Board as a joystick rather than a
-gamepad. Using `0x00` instead causes it to appear as a gamepad, so keep `0x1F`
-unless that classification change is desired.
+selects joystick handling in compatible FIRST Driver Station versions. Changing
+the value to `0x00` selects gamepad handling.
 
 ## Pin assignment
 
@@ -49,7 +75,7 @@ GND. No physical input is assigned to a D-pad direction.
 | GP20 | Button 18 | Right lower grip / paddle | Active-low input with pull-up |
 | GP21 | Button 19 | Left touchpad click | Active-low input with pull-up |
 | GP22 | Button 20 | Right touchpad click | Active-low input with pull-up |
-| GP25 | Onboard watchdog LED | Firmware heartbeat | Active high for 5 seconds, then low for 1 second |
+| GP25 | Onboard LED | Firmware heartbeat | Active high for 5 seconds, then low for 1 second |
 | GP26 | Button 21 | Power / extra button | Active-low input with pull-up |
 | GP27 | Button 22 | Misc 1 / extra button | Active-low input with pull-up |
 | GP28 | Button 23 | Misc 2 / extra button | Active-low input with pull-up |
@@ -59,16 +85,17 @@ Use a suitable series resistor with each single-color LED. GP0 and GP1 source
 board with a 5 V WS2812 supply, use a logic-level shifter or a WS2812-compatible
 part whose data input is specified for a 3.3 V signal.
 
-The GP25 pattern is a liveness indicator rather than a hardware reset watchdog.
-It repeats for as long as the Embassy application is running: five seconds on,
-then one second off.
+The GP25 heartbeat repeats for as long as the Embassy application is running.
 
 ### Player-slot behavior
 
-`CORRECT_PLAYER_SLOT` in `src/lib.rs` is the expected one-based SDL player slot
-and defaults to `1`. SDL player index zero is sent by its SINPUT driver as player
-number one. An unassigned board receives player number zero, so the wrong-slot
-LED is lit until the board is assigned to its configured slot.
+`CORRECT_PLAYER_SLOT` in [src/lib.rs](src/lib.rs) defaults to `1`, which
+corresponds to SDL player index zero. To use another slot, change that constant,
+rebuild the UF2 for your board, and flash it over USB. The wrong-slot LED starts
+on. The host can also turn it on by sending player number zero (unassigned) or a
+slot that differs from `CORRECT_PLAYER_SLOT`. A USB reset or deconfiguration
+clears the assignment and turns off the joystick RGB LED until the host sends a
+new color.
 
 ### SINPUT grouping notes
 
@@ -79,10 +106,17 @@ board sends no contacts. SDL's current SINPUT driver may also expose an
 always-centered POV/hat even though the firmware advertises no D-pad and no GPIO
 can drive its direction bits.
 
+### Analog inputs
+
+GP26, GP27, and GP28 can serve as ADC inputs on both boards. The standard
+firmware uses those pins for buttons 21–23. A custom analog build would use one
+pin per axis, such as two pins for a thumbstick, and replace the buttons on those
+pins. [Raspberry Pi pinouts and specifications](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+
 ## Project layout
 
 ```text
-pico_controller_rs/
+DsButtonBoard/
 |-- firmware/
 |   |-- pico1/       # RP2040 entry point and memory map
 |   `-- pico2/       # RP2350 entry point and memory map
@@ -93,49 +127,63 @@ pico_controller_rs/
     `-- lib.rs       # Pin/control assignments and device configuration
 ```
 
-All packages are members of one Cargo workspace. The in-tree `sinput-hid` crate
-is marked `publish = false` and is maintained with the firmware.
+All packages are members of one Cargo workspace. The firmware uses Embassy for
+the async runtime, USB, GPIO, and PIO, `flip-link` for stack-overflow protection,
+and `defmt` over RTT for logs and panic diagnostics. The in-tree `sinput-hid`
+crate is maintained with the firmware.
 
-## Prerequisites
+## Build from source
 
-Install stable Rust, `flip-link`, and the current probe-rs tools. The checked-in
-toolchain file installs both Arm compilation targets and the LLVM tools needed by
-`flip-link`.
+Install [Rust with rustup](https://rustup.rs/), clone this repository, and run the
+commands below from its root. The checked-in toolchain file selects stable Rust,
+both Arm targets, and the LLVM tools needed by `flip-link`.
 
-```powershell
-rustup toolchain install stable
-cargo install flip-link --locked
-cargo install probe-rs-tools --locked
+```sh
+cargo install flip-link --version 0.1.12 --locked
 ```
 
 UF2 conversion uses the `elf2uf2-core` library from
-[`elf2uf2-rs`](https://github.com/JoNil/elf2uf2-rs). Cargo fetches and builds it
-automatically; no separate UF2 tool installation is needed. The dependency is
-pinned to a Git revision because the library and RP2350 support are not yet
-published on crates.io.
+[`elf2uf2-rs`](https://github.com/JoNil/elf2uf2-rs), which Cargo fetches at the
+pinned Git revision.
 
-## Build and flash
+Run the command for your board to build a release UF2.
 
-Build either release firmware and its drag-and-drop UF2. Cargo invokes
-`flip-link` and then converts the linked ELF automatically.
-
-```powershell
+```sh
 cargo build-pico1
 cargo build-pico2
 ```
 
-With an SWD probe connected, build, flash, reset, and stream RTT logs with
-probe-rs:
+The release UF2 files are written beside the ELF files. Use the
+[BOOTSEL steps above](#install-or-update-over-usb) to flash them.
 
-```powershell
+- `target/thumbv6m-none-eabi/release/pico-controller-pico1.uf2`
+- `target/thumbv8m.main-none-eabihf/release/pico-controller-pico2.uf2`
+
+The build aliases run a host-side task that converts the linked ELF to UF2.
+Use `cargo xtask` to build a debug UF2 or pass additional Cargo build options.
+The task uses Cargo's reported executable path, so custom target directories and
+profiles are supported.
+
+```sh
+cargo xtask pico1
+cargo xtask pico2 --release --locked
+```
+
+### Optional SWD debugging
+
+With an SWD probe connected, use probe-rs to build, flash, reset, and stream RTT
+logs.
+
+```sh
+cargo install probe-rs-tools --locked
 cargo flash-pico1
 cargo flash-pico2
 ```
 
-The probe-rs targets are `RP2040` and `RP235x`, respectively. The `build-pico`
-and `flash-pico` aliases are retained as Pico 2 shortcuts.
+The probe-rs targets are `RP2040` and `RP235x`, respectively. The `build-pico` and
+`flash-pico` aliases are Pico 2 shortcuts.
 
-To include debug-level application logs for a run:
+In PowerShell, set `DEFMT_LOG` to include debug-level logs for a run.
 
 ```powershell
 $env:DEFMT_LOG = "debug"
@@ -145,31 +193,14 @@ Remove-Item Env:DEFMT_LOG
 
 `panic-probe` sends panic details through the same RTT channel.
 
-The build aliases use a host-side Cargo task to convert the ELF after a
-successful build. Plain `cargo build` and the SWD flash commands produce only
-the ELF. To create a debug UF2 or pass additional Cargo build options:
-
-```powershell
-cargo xtask pico1
-cargo xtask pico2 --release --locked
-```
-
-The release UF2 files are written beside the ELF files:
-
-- `target\thumbv6m-none-eabi\release\pico-controller-pico1.uf2`
-- `target\thumbv8m.main-none-eabihf\release\pico-controller-pico2.uf2`
-
-Custom Cargo target directories and profiles are supported; the task uses the
-executable path reported by Cargo. Hold BOOTSEL while connecting the board over
-USB, then copy the matching UF2 to the mounted board drive.
-
 ## Tests
 
-The hardware-independent board configuration, output decoding, identity, serial
-formatting, and SINPUT protocol have host tests:
+Host tests cover board configuration, output decoding, identity, serial
+formatting, and the SINPUT protocol.
 
-```powershell
-cargo test --workspace
+```sh
+cargo fmt --all --check
+cargo test --workspace --locked
 ```
 
 ## Continuous integration
@@ -178,7 +209,8 @@ The [CI workflow](.github/workflows/ci.yml) runs on pushes, pull requests, and
 manual dispatch. It checks formatting, runs the host tests, and builds release
 firmware and UF2 files for both Pico and Pico 2 using the Cargo build task.
 Successful firmware jobs upload `firmware-pico1` and `firmware-pico2` artifacts
-containing the corresponding UF2 files.
+containing the corresponding UF2 files. GitHub retains these downloads for a
+limited time. See [GitHub's artifact download instructions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
 
 ## License
 

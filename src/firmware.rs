@@ -1,7 +1,6 @@
-use embassy_futures::{
-    join::join,
-    select::{Either, select},
-};
+use core::cell::{Cell, RefCell};
+
+use embassy_futures::{join::join5, select::select};
 use embassy_rp::{
     Peri, bind_interrupts,
     gpio::{AnyPin, Input, Level, Output, Pull},
@@ -10,9 +9,7 @@ use embassy_rp::{
     pio_programs::ws2812::{Grb, PioWs2812, PioWs2812Program},
     usb::{Driver as UsbDriver, InterruptHandler as UsbInterruptHandler},
 };
-use embassy_sync::{
-    blocking_mutex::raw::CriticalSectionRawMutex, channel::Channel, signal::Signal,
-};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Duration, Ticker, Timer};
 use embassy_usb::{
     Builder, Config as UsbConfig, Handler as UsbHandler, UsbVersion,
@@ -26,12 +23,15 @@ use smart_leds::RGB8;
 
 use crate::{
     BUTTON_ASSIGNMENTS, BUTTON_INPUT_COUNT, REPORT_PERIOD_US, device_config,
-    player_slot_is_correct, rgb_channels, usb_serial_number,
+    hid_output::control_output_report, player_slot_is_correct, rgb_channels, usb_serial_number,
 };
 use sinput_hid::{
     Buttons, ConnectionStatus, GamepadInput, Hooks, OutputCommand, OutputReportStatus, Power,
     Sinput,
-    descriptors::{DEFAULT_PRODUCT_ID, DEFAULT_VENDOR_ID, HID_REPORT_DESCRIPTOR},
+    descriptors::{
+        DEFAULT_PRODUCT_ID, DEFAULT_VENDOR_ID, HID_REPORT_DESCRIPTOR, OUTPUT_REPORT_ID,
+        OUTPUT_REPORT_LEN,
+    },
 };
 
 bind_interrupts!(struct Irqs {
@@ -41,10 +41,7 @@ bind_interrupts!(struct Irqs {
 });
 
 const USB_PACKET_SIZE: usize = 64;
-const OUTPUT_QUEUE_DEPTH: usize = 4;
 
-static OUTPUT_REPORTS: Channel<CriticalSectionRawMutex, OutputReport, OUTPUT_QUEUE_DEPTH> =
-    Channel::new();
 static RGB_LED: Signal<CriticalSectionRawMutex, [u8; 3]> = Signal::new();
 
 /// Board resources shared by the Pico and Pico 2 firmware entry points.
@@ -106,68 +103,51 @@ impl Hooks for Board<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct OutputReport {
-    bytes: [u8; USB_PACKET_SIZE],
-    len: usize,
+struct Controller<'d> {
+    // USB callbacks and report generation borrow the engine within a single task.
+    sinput: RefCell<Sinput<Board<'d>>>,
+    configured: Cell<bool>,
+    session_ended: Signal<CriticalSectionRawMutex, ()>,
 }
 
-impl OutputReport {
-    fn from_control(report_id: u8, data: &[u8]) -> Option<Self> {
-        if data.len() >= USB_PACKET_SIZE {
-            return None;
-        }
-
-        let mut bytes = [0; USB_PACKET_SIZE];
-        bytes[0] = report_id;
-        bytes[1..=data.len()].copy_from_slice(data);
-        Some(Self {
-            bytes,
-            len: data.len() + 1,
-        })
-    }
-
-    fn from_endpoint(data: &[u8]) -> Option<Self> {
-        if data.is_empty() || data.len() > USB_PACKET_SIZE {
-            return None;
-        }
-
-        let mut bytes = [0; USB_PACKET_SIZE];
-        bytes[..data.len()].copy_from_slice(data);
-        Some(Self {
-            bytes,
-            len: data.len(),
-        })
-    }
-
-    fn as_slice(&self) -> &[u8] {
-        &self.bytes[..self.len]
+impl Controller<'_> {
+    fn end_usb_session(&self) {
+        self.configured.set(false);
+        self.sinput.borrow_mut().reset_session();
+        self.session_ended.signal(());
     }
 }
 
-struct OutputRequestHandler {
-    data_includes_report_id: bool,
+struct OutputRequestHandler<'a, 'd> {
+    controller: &'a Controller<'d>,
+    on_control_pipe: bool,
 }
 
-struct UsbEventHandler;
+struct UsbEventHandler<'a, 'd> {
+    controller: &'a Controller<'d>,
+}
 
-impl UsbHandler for UsbEventHandler {
+impl UsbHandler for UsbEventHandler<'_, '_> {
     fn enabled(&mut self, enabled: bool) {
         if enabled {
             defmt::debug!("USB enabled");
         } else {
+            self.controller.end_usb_session();
             defmt::debug!("USB disabled");
         }
     }
 
     fn reset(&mut self) {
+        self.controller.end_usb_session();
         defmt::debug!("USB bus reset");
     }
 
     fn configured(&mut self, configured: bool) {
         if configured {
+            self.controller.configured.set(true);
             defmt::info!("SINPUT USB configured");
         } else {
+            self.controller.end_usb_session();
             defmt::info!("SINPUT USB configuration cleared");
         }
     }
@@ -199,22 +179,40 @@ async fn run_watchdog_led(mut led: Output<'_>) {
     }
 }
 
-impl RequestHandler for OutputRequestHandler {
+impl RequestHandler for OutputRequestHandler<'_, '_> {
     fn set_report(&mut self, id: ReportId, data: &[u8]) -> OutResponse {
-        let ReportId::Out(report_id) = id else {
+        if !matches!(id, ReportId::Out(OUTPUT_REPORT_ID)) || !self.controller.configured.get() {
+            return OutResponse::Rejected;
+        }
+
+        let mut framed = [0; OUTPUT_REPORT_LEN];
+        let report = if self.on_control_pipe {
+            control_output_report(data, &mut framed)
+        } else {
+            (!data.is_empty()).then_some(data)
+        };
+        let Some(report) = report else {
             return OutResponse::Rejected;
         };
 
-        let report = if self.data_includes_report_id {
-            OutputReport::from_endpoint(data)
-        } else {
-            OutputReport::from_control(report_id, data)
-        };
-
-        match report.and_then(|report| OUTPUT_REPORTS.try_send(report).ok()) {
-            Some(()) => OutResponse::Accepted,
-            None => OutResponse::Rejected,
+        let status = self
+            .controller
+            .sinput
+            .borrow_mut()
+            .handle_output_report(report);
+        match status {
+            Ok(OutputReportStatus::Handled(command)) => log_output_command(command),
+            Ok(OutputReportStatus::Ignored) => {
+                defmt::debug!("Ignored unknown SINPUT output report");
+            }
+            Err(error) => defmt::warn!(
+                "Short SINPUT output command {=u8:x}: needed {=usize}, got {=usize}",
+                error.command,
+                error.needed,
+                error.actual
+            ),
         }
+        OutResponse::Accepted
     }
 }
 
@@ -229,7 +227,11 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
         wrong_slot_led: Output::new(hardware.wrong_slot_led, Level::Low),
     };
     board.update_player_leds(0);
-    let mut sinput = Sinput::new(device_config(identity), board);
+    let controller = Controller {
+        sinput: RefCell::new(Sinput::new(device_config(identity), board)),
+        configured: Cell::new(false),
+        session_ended: Signal::new(),
+    };
 
     let Pio {
         mut common, sm0, ..
@@ -249,9 +251,12 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     let mut msos_descriptor = [0; 256];
     let mut control_buffer = [0; USB_PACKET_SIZE];
     let mut hid_state = HidState::new();
-    let mut usb_event_handler = UsbEventHandler;
+    let mut usb_event_handler = UsbEventHandler {
+        controller: &controller,
+    };
     let mut control_output_handler = OutputRequestHandler {
-        data_includes_report_id: false,
+        controller: &controller,
+        on_control_pipe: true,
     };
 
     let mut builder = Builder::new(
@@ -280,33 +285,25 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     let (reader, mut writer) = hid.split();
 
     let usb_fut = usb.run();
-    let controller_fut = async {
+    let input_fut = async {
         let mut ticker = Ticker::every(Duration::from_micros(u64::from(REPORT_PERIOD_US)));
 
         loop {
-            match select(ticker.next(), OUTPUT_REPORTS.receive()).await {
-                Either::First(()) => {
-                    let report = sinput.generate_input_report();
-                    let _ = writer.write(&report).await;
-                }
-                Either::Second(report) => match sinput.handle_output_report(report.as_slice()) {
-                    Ok(OutputReportStatus::Handled(command)) => log_output_command(command),
-                    Ok(OutputReportStatus::Ignored) => {
-                        defmt::debug!("Ignored unknown SINPUT output report");
-                    }
-                    Err(error) => defmt::warn!(
-                        "Short SINPUT output command {=u8:x}: needed {=usize}, got {=usize}",
-                        error.command,
-                        error.needed,
-                        error.actual
-                    ),
-                },
+            ticker.next().await;
+            if !controller.configured.get() {
+                continue;
             }
+
+            // Cancel a report still waiting to be written when its session ends.
+            controller.session_ended.reset();
+            let report = controller.sinput.borrow_mut().generate_input_report();
+            let _ = select(controller.session_ended.wait(), writer.write(&report)).await;
         }
     };
     let output_fut = async {
         let mut endpoint_output_handler = OutputRequestHandler {
-            data_includes_report_id: true,
+            controller: &controller,
+            on_control_pipe: false,
         };
         reader.run(true, &mut endpoint_output_handler).await;
     };
@@ -319,11 +316,7 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     };
     let watchdog_fut = run_watchdog_led(Output::new(hardware.watchdog_led, Level::High));
 
-    let controller_and_outputs = join(
-        controller_fut,
-        join(output_fut, join(rgb_fut, watchdog_fut)),
-    );
-    join(usb_fut, controller_and_outputs).await;
+    join5(usb_fut, input_fut, output_fut, rgb_fut, watchdog_fut).await;
 }
 
 fn log_output_command(command: OutputCommand) {
