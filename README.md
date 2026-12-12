@@ -5,6 +5,9 @@ Firmware for a USB button board built on a Raspberry Pi Pico (RP2040) or Pico 2
 reports 23 active-low digital inputs, and shows Driver Station assignment and
 joystick color on dedicated LEDs. The onboard LED acts as a firmware heartbeat.
 
+[Build and customize a UF2](#build-from-source) to use a different slot, change
+the controls, or add analog inputs.
+
 ## Install or update over USB
 
 You can install the firmware or update an existing board with a board-specific
@@ -25,14 +28,14 @@ UF2 file, a USB data cable, and access to **BOOTSEL**.
    [Raspberry Pi BOOTSEL instructions](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
 4. Check that the onboard LED shows its heartbeat and that `Button Board`
    appears in the Driver Station's joystick view. Press and release each wired
-   button and verify the intended input. Assign the expected slot and check
-   that the correct-slot LED lights. Move the board to a different slot and
-   check the wrong-slot LED. If the board has an RGB LED, check it when the host
-   sets a joystick color.
+   button and verify the intended input. Assign it to the expected slot (slot 2
+   in the standard build) and check that the correct-slot LED lights. Move the
+   board to a different slot and check the wrong-slot LED. If the board has an
+   RGB LED, check it when the host sets a joystick color.
 
-The CI builds use the pin assignments below and expect the first Driver Station
-slot. If an artifact has expired or you need different settings, use the
-[source build instructions](#build-from-source). This project targets the
+The CI builds use the pin assignments below and expect Driver Station slot 2
+(the third slot). If an artifact has expired or you need different settings,
+use the [source build instructions](#build-from-source). This project targets the
 non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
 
 ## Driver Station classification
@@ -61,8 +64,8 @@ GND. No physical input is assigned to a D-pad direction.
 
 | GPIO | Purpose | SINPUT / SDL control | Electrical behavior |
 | --- | --- | --- | --- |
-| GP0 | Correct-slot LED | Player assignment | Active high when the received player number equals `CORRECT_PLAYER_SLOT` |
-| GP1 | Wrong-slot LED | Player assignment | Active high when the received player number does not equal `CORRECT_PLAYER_SLOT` |
+| GP0 | Correct-slot LED | Player assignment | Active high when the board is assigned to `CORRECT_PLAYER_SLOT` |
+| GP1 | Wrong-slot LED | Player assignment | Active high when the board is unassigned or assigned to a different slot |
 | GP2 | Addressable RGB LED | Joystick RGB | WS2812 data, GRB byte order |
 | GP3 | Button 1 | South / A | Active-low input with pull-up |
 | GP4 | Button 2 | East / B | Active-low input with pull-up |
@@ -98,13 +101,20 @@ The GP25 heartbeat repeats for as long as the Embassy application is running.
 
 ### Player-slot behavior
 
-`CORRECT_PLAYER_SLOT` in [src/lib.rs](src/lib.rs) defaults to `1`, which
-corresponds to SDL player index zero. To use another slot, change that constant,
-rebuild the UF2 for your board, and flash it over USB. The wrong-slot LED starts
-on. The host can also turn it on by sending player number zero (unassigned) or a
-slot that differs from `CORRECT_PLAYER_SLOT`. A USB reset or deconfiguration
-clears the assignment and turns off the joystick RGB LED until the host sends a
-new color.
+`CORRECT_PLAYER_SLOT` defaults to `2`, the third slot in the Driver Station.
+Set it to the slot number shown in the Gamepad Tab, such as `0` for slot 0 or
+`1` for slot 1, then rebuild and flash the UF2 for your board.
+[Source setting](src/lib.rs)
+
+GP0 lights when the Driver Station assigns the board to that slot. GP1 lights
+at startup and whenever the board is unassigned or in a different slot. A USB
+reset or deconfiguration clears the assignment and turns off the joystick RGB
+LED until the host sends a new color.
+
+SDL sends the slot number plus one over USB and reserves zero for an
+unassigned board. The firmware converts that value to the Driver Station slot
+number before checking the setting. If you used a custom value with the older
+one-based setting, subtract one when migrating it.
 
 ### SINPUT grouping notes
 
@@ -114,6 +124,14 @@ Advertising the two touchpad-click buttons also advertises touchpads, but this
 board sends no contacts. SDL's current SINPUT driver may also expose an
 always-centered POV/hat even though the firmware advertises no D-pad and no GPIO
 can drive its direction bits.
+
+### Change a button assignment
+
+The order of `BUTTON_ASSIGNMENTS` in [src/lib.rs](src/lib.rs) matches the order
+of GPIOs in the board's `buttons` array. For example, swap the first two entries,
+`Button::South` and `Button::East`, to make GP3 report East (B) and GP4 report
+South (A). Rebuild and flash the UF2, then press both switches in the Driver
+Station's Gamepad Tab to see the new assignments.
 
 ### Analog inputs
 
@@ -222,6 +240,9 @@ crate is maintained with the firmware.
 
 ## Build from source
 
+Choose any [customizations](#custom-build-examples) you want before building
+your board's UF2.
+
 Install [Rust with rustup](https://rustup.rs/), clone this repository, and run the
 commands below from its root. The checked-in toolchain file selects stable Rust,
 both Arm targets, and the LLVM tools needed by `flip-link`.
@@ -256,6 +277,13 @@ profiles are supported.
 cargo xtask pico1
 cargo xtask pico2 --release --locked
 ```
+
+### Custom build examples
+
+- [Match a different Driver Station slot](#player-slot-behavior) by setting the expected slot for the indicator LEDs.
+- [Select joystick or gamepad mode](#driver-station-classification) by changing the advertised SINPUT sub-product.
+- [Swap two button assignments](#change-a-button-assignment) by editing the control list.
+- [Add a potentiometer or thumbstick](#analog-inputs) by using a GPIO as an ADC channel.
 
 ### Optional SWD debugging
 

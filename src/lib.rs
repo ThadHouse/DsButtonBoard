@@ -15,11 +15,10 @@ use sinput_hid::{
 /// SINPUT input-report cadence for the button board.
 pub const REPORT_PERIOD_US: u16 = 8_000;
 
-/// One-based SINPUT player number that represents the board's intended slot.
+/// Zero-based Driver Station slot for the correct-slot LED.
 ///
-/// SDL sends player index zero as player number one, index one as player number
-/// two, and so on. Change this value for a board intended for another slot.
-pub const CORRECT_PLAYER_SLOT: u8 = 1;
+/// Slot 0 is the first slot, slot 1 is the second, and so on.
+pub const CORRECT_PLAYER_SLOT: u8 = 2;
 
 /// Number of active-low button inputs exposed on the Pico headers.
 ///
@@ -58,9 +57,11 @@ pub const BUTTON_ASSIGNMENTS: [Button; BUTTON_INPUT_COUNT] = [
 ];
 
 /// Reports whether a SINPUT player number matches this board's configured slot.
+///
+/// SDL sends the zero-based slot plus one and uses zero for an unassigned board.
 #[must_use]
 pub const fn player_slot_is_correct(player_number: u8) -> bool {
-    player_number == CORRECT_PLAYER_SLOT
+    matches!(player_number.checked_sub(1), Some(slot) if slot == CORRECT_PLAYER_SLOT)
 }
 
 /// Extracts red, green, and blue bytes from a packed SINPUT RGB command.
@@ -186,10 +187,13 @@ mod tests {
 
     #[test]
     fn output_command_helpers_match_wire_encoding() {
-        assert!(player_slot_is_correct(CORRECT_PLAYER_SLOT));
-        assert!(!player_slot_is_correct(
-            CORRECT_PLAYER_SLOT.saturating_add(1)
-        ));
+        assert!(!player_slot_is_correct(0));
+        for slot in 0..u8::MAX {
+            assert_eq!(
+                player_slot_is_correct(slot + 1),
+                slot == CORRECT_PLAYER_SLOT
+            );
+        }
         assert_eq!(rgb_channels(0x00_33_22_11), [0x11, 0x22, 0x33]);
     }
 }
