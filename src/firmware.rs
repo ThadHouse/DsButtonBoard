@@ -2,7 +2,7 @@ use core::cell::{Cell, RefCell};
 
 use embassy_futures::{
     join::{join, join5},
-    select::select,
+    select::{Either, select},
 };
 use embassy_rp::{
     Peri,
@@ -15,11 +15,11 @@ use embassy_rp::{
     usb::{Driver as UsbDriver, InterruptHandler as UsbInterruptHandler},
 };
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
-use embassy_time::{Duration, Ticker, Timer};
+use embassy_time::{Duration, Instant, Ticker, Timer};
 use embassy_usb::{
     Builder, Config as UsbConfig, Handler as UsbHandler, UsbVersion,
     class::hid::{
-        Config as HidConfig, HidBootProtocol, HidReaderWriter, HidSubclass, ReportId,
+        Config as HidConfig, HidBootProtocol, HidReaderWriter, HidSubclass, HidWriter, ReportId,
         RequestHandler, State as HidState,
     },
     control::OutResponse,
@@ -181,6 +181,32 @@ async fn run_watchdog_led(mut led: Output<'_>) {
     }
 }
 
+async fn run_input<'d>(
+    controller: &Controller<'_>,
+    mut writer: HidWriter<'d, UsbDriver<'d, USB>, USB_PACKET_SIZE>,
+) {
+    let period = Duration::from_micros(u64::from(REPORT_PERIOD_US));
+    let mut ticker = Ticker::every(period);
+
+    loop {
+        ticker.next().await;
+        if !controller.configured.get() {
+            continue;
+        }
+
+        // Cancel a report still waiting to be written when its session ends.
+        controller.session_ended.reset();
+        let started = Instant::now();
+        let report = controller.sinput.borrow_mut().generate_input_report();
+        let result = select(controller.session_ended.wait(), writer.write(&report)).await;
+        // USB polling can stop during suspend. Skip missed samples instead
+        // of sending a burst of reports when polling resumes.
+        if matches!(result, Either::First(())) || started.elapsed() >= period {
+            ticker.reset();
+        }
+    }
+}
+
 impl RequestHandler for OutputRequestHandler<'_, '_> {
     fn set_report(&mut self, id: ReportId, data: &[u8]) -> OutResponse {
         if !matches!(id, ReportId::Out(OUTPUT_REPORT_ID)) || !self.controller.configured.get() {
@@ -286,7 +312,7 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
         hid_config,
     );
     let mut usb = builder.build();
-    let (reader, mut writer) = hid.split();
+    let (reader, writer) = hid.split();
 
     let vbus_fut = async {
         let mut vbus = Input::new(hardware.vbus_sense, Pull::None);
@@ -300,21 +326,7 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
         }
     };
     let usb_fut = join(vbus_fut, usb.run());
-    let input_fut = async {
-        let mut ticker = Ticker::every(Duration::from_micros(u64::from(REPORT_PERIOD_US)));
-
-        loop {
-            ticker.next().await;
-            if !controller.configured.get() {
-                continue;
-            }
-
-            // Cancel a report still waiting to be written when its session ends.
-            controller.session_ended.reset();
-            let report = controller.sinput.borrow_mut().generate_input_report();
-            let _ = select(controller.session_ended.wait(), writer.write(&report)).await;
-        }
-    };
+    let input_fut = run_input(&controller, writer);
     let output_fut = async {
         let mut endpoint_output_handler = OutputRequestHandler {
             controller: &controller,

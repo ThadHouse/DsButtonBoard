@@ -7,9 +7,9 @@ name = "pico-controller"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "FIRST Driver Status Button Board firmware for Raspberry Pi Pico boards"
+description = "FIRST Driver Station Button Board firmware for Raspberry Pi Pico boards"
 license = "MIT-0"
-repository = "https://github.com/ThadHouse/DsButtonBoard"
+repository = "https://github.com/wpilibsuite/DsButtonBoard"
 
 [dependencies]
 sinput-hid = { path = "sinput-hid" }

@@ -1,4 +1,4 @@
-# FIRST Driver Status Button Board
+# FIRST Driver Station Button Board
 
 Firmware for a USB button board built on a Raspberry Pi Pico (RP2040) or Pico 2
 (RP2350). The board presents itself as a SINPUT controller named `Button Board`,
@@ -42,60 +42,68 @@ non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
 ## Driver Station classification
 
 The standard Pico and Pico 2 builds both appear as joysticks in the FIRST
-Driver Station. The firmware's SINPUT `sub_product` setting selects the mode.
+Driver Station. Set `SUB_PRODUCT` in [src/lib.rs](src/lib.rs) to select the
+SINPUT mode for a custom build.
 
-| `sub_product` | Driver Station mode |
-| --- | --- |
-| `0x1F` (default) | Joystick with raw buttons and axes |
-| `0x00` | Gamepad with gamepad mapping |
+| `SUB_PRODUCT` | Driver Station mode | GP21 |
+| --- | --- | --- |
+| `0x1F` (default) | Joystick with raw buttons and axes | Raw button 19 |
+| `0x00` | Gamepad with mapped controls | D-pad Down |
 
-To change the mode, edit `sub_product` in `device_config` in
-[src/lib.rs](src/lib.rs). [Build the firmware](#build-from-source) for your
-board and [flash the new UF2](#install-or-update-over-usb). Check your button
-and axis assignments in the Driver Station's Gamepad Tab after switching modes.
-If you run the host tests for a custom build, update the expected `sub_product`
-value in `config_matches_advertised_capabilities`.
+Both modes support all 23 switches and the analog trigger. With this combination
+of controls, SDL runs out of miscellaneous gamepad buttons for the second
+touchpad click. Gamepad mode uses D-pad Down for GP21 so it remains usable.
+
+In gamepad mode, holding GP14 (Start) and GP21 (D-pad Down) together can move
+the board to slot 2. Turn off **Enable Gamepad Slot Shortcuts** in the Driver
+Station settings if you need to hold those switches together without changing slots.
+
+After changing modes, [build the firmware](#build-from-source) and
+[flash the new UF2](#install-or-update-over-usb). Check the button and axis
+assignments in the Driver Station's Gamepad Tab.
 
 ## Pin assignment
 
-The table uses GPIO numbers, not physical header pin numbers. GP25 is connected
-internally to the onboard LED and is not exposed on the headers. Every button
-input uses an internal pull-up: wire a normally-open switch between its GPIO and
-GND. No physical input is assigned to a D-pad direction.
+The table uses GPIO numbers. In the default joystick mode, the button numbers
+are the zero-based raw indices in the Driver Station and WPILib. For example,
+read GP2 with `getRawButton(0)` in Java or `GetRawButton(0)` in C++.
+Wire each normally open switch between its GPIO and GND. Every switch input
+uses an internal pull-up. GP25 connects to the onboard LED and is unavailable
+on the headers.
 
 If you wired a board using the earlier pinout, disconnect the old wrong-slot
 LED from GP1 and use this table to move the affected button wires and WS2812
 data wire before flashing. GP26 now serves as the analog trigger input.
 
-| GPIO | Purpose | SINPUT / SDL control | Electrical behavior |
+| GPIO | Purpose (joystick mode) | Default SINPUT control | Electrical behavior |
 | --- | --- | --- | --- |
 | GP0 | Correct-slot LED | Player assignment | Active high when the board is assigned to `CORRECT_PLAYER_SLOT` |
 | GP1 | Addressable RGB LED | Joystick RGB | WS2812 data, GRB byte order |
-| GP2 | Button 1 | South / A | Active-low input with pull-up |
-| GP3 | Button 2 | East / B | Active-low input with pull-up |
-| GP4 | Button 3 | West / X | Active-low input with pull-up |
-| GP5 | Button 4 | North / Y | Active-low input with pull-up |
-| GP6 | Button 5 | Left-stick click | Active-low input with pull-up |
-| GP7 | Button 6 | Right-stick click | Active-low input with pull-up |
-| GP8 | Button 7 | Left bumper | Active-low input with pull-up |
-| GP9 | Button 8 | Right bumper | Active-low input with pull-up |
-| GP10 | Button 9 | Left digital trigger | Active-low input with pull-up |
-| GP11 | Button 10 | Right digital trigger | Active-low input with pull-up |
-| GP12 | Button 11 | Left upper grip / paddle | Active-low input with pull-up |
-| GP13 | Button 12 | Right upper grip / paddle | Active-low input with pull-up |
-| GP14 | Button 13 | Start | Active-low input with pull-up |
-| GP15 | Button 14 | Select / Back | Active-low input with pull-up |
-| GP16 | Button 15 | Guide / Home | Active-low input with pull-up |
-| GP17 | Button 16 | Share / Capture | Active-low input with pull-up |
-| GP18 | Button 17 | Left lower grip / paddle | Active-low input with pull-up |
-| GP19 | Button 18 | Right lower grip / paddle | Active-low input with pull-up |
-| GP20 | Button 19 | Left touchpad click | Active-low input with pull-up |
-| GP21 | Button 20 | Right touchpad click | Active-low input with pull-up |
-| GP22 | Button 21 | Power / extra button | Active-low input with pull-up |
+| GP2 | Button 0 | South / A | Active-low input with pull-up |
+| GP3 | Button 1 | East / B | Active-low input with pull-up |
+| GP4 | Button 2 | West / X | Active-low input with pull-up |
+| GP5 | Button 3 | North / Y | Active-low input with pull-up |
+| GP6 | Button 4 | Left-stick click | Active-low input with pull-up |
+| GP7 | Button 5 | Right-stick click | Active-low input with pull-up |
+| GP8 | Button 6 | Left bumper | Active-low input with pull-up |
+| GP9 | Button 7 | Right bumper | Active-low input with pull-up |
+| GP10 | Button 8 | Left digital trigger | Active-low input with pull-up |
+| GP11 | Button 9 | Right digital trigger | Active-low input with pull-up |
+| GP12 | Button 10 | Left upper grip / paddle | Active-low input with pull-up |
+| GP13 | Button 11 | Right upper grip / paddle | Active-low input with pull-up |
+| GP14 | Button 12 | Start | Active-low input with pull-up |
+| GP15 | Button 13 | Select / Back | Active-low input with pull-up |
+| GP16 | Button 14 | Guide / Home | Active-low input with pull-up |
+| GP17 | Button 15 | Share / Capture | Active-low input with pull-up |
+| GP18 | Button 16 | Left lower grip / paddle | Active-low input with pull-up |
+| GP19 | Button 17 | Right lower grip / paddle | Active-low input with pull-up |
+| GP20 | Button 18 | Left touchpad click | Active-low input with pull-up |
+| GP21 | Button 19 | Right touchpad click | Active-low input with pull-up |
+| GP22 | Button 20 | Power / extra button | Active-low input with pull-up |
 | GP25 | Onboard LED | Firmware heartbeat | Active high for 5 seconds, then low for 1 second |
 | GP26 | Analog trigger | Left analog trigger / raw axis 4 | 0–3.3 V ADC input with pull-down |
-| GP27 | Button 22 | Misc 1 / extra button | Active-low input with pull-up |
-| GP28 | Button 23 | Misc 2 / extra button | Active-low input with pull-up |
+| GP27 | Button 21 | Misc 1 / extra button | Active-low input with pull-up |
+| GP28 | Button 22 | Misc 2 / extra button | Active-low input with pull-up |
 
 Use a suitable series resistor with the correct-slot LED. GP0 sources 3.3 V
 when active. Give the Pico and WS2812 a common ground. For a production
@@ -135,14 +143,19 @@ one-based setting, subtract one when migrating it.
 
 SINPUT groups some button capabilities with related controls. Advertising the
 two stick-click buttons also advertises two sticks, whose axes remain centered.
-Advertising the two touchpad-click buttons also advertises touchpads, but this
-board sends no contacts. SDL's current SINPUT driver may also expose an
-always-centered POV/hat even though the firmware advertises no D-pad and no GPIO
-can drive its direction bits.
+Touchpad clicks also advertise touchpads, but this board sends no contacts.
+In joystick mode, SDL may expose an always-centered POV/hat. All switches in
+that mode report as buttons.
+
+SDL requires extra buttons in order, starting with `Power`, then `Misc1`,
+`Misc2`, and `Misc3`. The firmware derives these capabilities from the button
+assignments and rejects gaps at compile time. If you repurpose GP27 alone,
+remove GP27 from both boards' GPIO arrays and remove the last assignment
+(`Button::Misc2`). GP28 then uses `Misc1` and becomes raw button 21.
 
 ### Change a button assignment
 
-The order of `BUTTON_ASSIGNMENTS` in [src/lib.rs](src/lib.rs) matches the order
+The order in `button_assignments` in [src/lib.rs](src/lib.rs) matches the order
 of GPIOs in the board's `buttons` array. For example, swap the first two entries,
 `Button::South` and `Button::East`, to make GP2 report East (B) and GP3 report
 South (A). Rebuild and flash the UF2, then press both switches in the Driver
@@ -151,8 +164,8 @@ Station's Gamepad Tab to see the new assignments.
 ### Analog inputs
 
 GP26, GP27, and GP28 can serve as ADC inputs on both boards. The standard
-firmware uses GP26 for the left trigger and GP27 and GP28 for buttons 22 and
-23. This example replaces button 23 (`Misc2`) on **GP28** with a potentiometer
+firmware uses GP26 for the left trigger and GP27 and GP28 for buttons 21 and
+22. This example replaces button 22 (`Misc2`) on **GP28** with a potentiometer
 on the left stick's X axis. The standard configuration already advertises that
 stick.
 
@@ -166,9 +179,9 @@ boards. [Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microco
 
 #### Make the firmware changes
 
-1. In [src/lib.rs](src/lib.rs), set `BUTTON_INPUT_COUNT` to `22`, remove
-   `Button::Misc2` from `BUTTON_ASSIGNMENTS`, and set `buttons.misc2` to `false`
-   in `device_config`. This keeps the remaining buttons in their original order.
+1. In [src/lib.rs](src/lib.rs), set `BUTTON_INPUT_COUNT` to `22` and remove
+   `Button::Misc2` from `button_assignments`. The remaining switches keep their
+   raw button indices.
 2. In [src/firmware.rs](src/firmware.rs), import `PIN_28` and add a field to
    `BoardPeripherals`.
 
@@ -214,12 +227,9 @@ boards. [Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microco
 
 5. [Build](#build-from-source) and [flash](#install-or-update-over-usb) the UF2
    for your board. In the Driver Station's joystick view, turn the potentiometer
-   and check that the first axis moves through center. For this custom build,
-   update the count to `22` in `physical_inputs_avoid_dpad_bits` and expect
-   `misc2` to be `false` in `config_matches_advertised_capabilities` if you run
-   the host tests.
+   and check that the first axis moves through center.
 
-For a two-axis thumbstick, repeat the pin and button changes for GP27 (button 22,
+For a two-axis thumbstick, repeat the pin and button changes for GP27 (button 21,
 `Misc1`), update the button count to `21`, and create a second `Channel` on the
 same ADC. Center that reading and put it in `left_stick.y`. If the physical
 stick centers away from the nominal midpoint, calibrate its center and apply a
@@ -299,7 +309,8 @@ logic-level outputs. Pass the GPIO through `BoardPeripherals` in both board
 entry points, initialize it as an output on `Board` in `run`, and update it
 in a `Hooks` callback. If you reuse a button GPIO, remove it from the
 `buttons` array and update the shared button assignments and count. Check
-that the advertised button capabilities still match your layout.
+that the advertised button capabilities still match your layout. Follow the
+[extra button ordering rules](#sinput-grouping-notes) when reusing GP22, GP27, or GP28.
 [Board hooks](src/firmware.rs) · [Board configuration](src/lib.rs)
 
 In WPILib robot code, use the board's current Driver Station slot as the HID
@@ -318,8 +329,10 @@ for a board in slot 2.
   in C++. Each channel takes an integer from 0 to 255. For example, call
   `board.setLeds(255, 0, 0)` to send full red.
 
-- **Rumble.** Set `rumble: true` in `device_config` and implement
-  `set_rumble` on `Board`. The `StereoRumble` request carries left and right
+- **Rumble.** In [src/lib.rs](src/lib.rs), set `rumble: true` in
+  `config_for_buttons` and change the assertion in
+  `config_matches_advertised_capabilities` to `assert!(config.rumble);`.
+  Implement `set_rumble` on `Board`. The `StereoRumble` request carries left and right
   amplitudes from 0 to 255. For example, turn on an output when
   `rumble.left.amplitude` is nonzero.
 
@@ -362,8 +375,8 @@ Remove-Item Env:DEFMT_LOG
 
 ## Tests
 
-Host tests cover board configuration, output decoding, identity, serial
-formatting, and the SINPUT protocol.
+Host tests cover joystick and gamepad mappings, extra button ordering, output
+decoding, identity, serial formatting, and the SINPUT protocol.
 
 ```sh
 cargo fmt --all --check
