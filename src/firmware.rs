@@ -53,6 +53,7 @@ pub struct BoardPeripherals {
     pub wrong_slot_led: Peri<'static, PIN_1>,
     pub rgb_led: Peri<'static, PIN_2>,
     pub watchdog_led: Peri<'static, PIN_25>,
+    // Pass analog pins separately with their concrete pin types and the ADC peripheral.
     pub buttons: [Peri<'static, AnyPin>; BUTTON_INPUT_COUNT],
 }
 
@@ -88,6 +89,8 @@ impl Hooks for Board<'_> {
             buttons.set(button, input.is_low());
         }
 
+        // Sample any added ADC channels here. Center a 12-bit reading before
+        // assigning it to a stick axis. See the README's analog input example.
         Some(GamepadInput {
             buttons,
             ..GamepadInput::default()

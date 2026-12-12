@@ -64,6 +64,8 @@ async fn main(spawner: Spawner) {
             peripherals.PIN_22.into(),
             peripherals.PIN_26.into(),
             peripherals.PIN_27.into(),
+            // For the README's analog example, move GP28 out of this list and
+            // pass peripherals.PIN_28 and peripherals.ADC to the shared firmware.
             peripherals.PIN_28.into(),
         ],
     };

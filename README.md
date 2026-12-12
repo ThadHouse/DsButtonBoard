@@ -109,9 +109,88 @@ can drive its direction bits.
 ### Analog inputs
 
 GP26, GP27, and GP28 can serve as ADC inputs on both boards. The standard
-firmware uses those pins for buttons 21–23. A custom analog build would use one
-pin per axis, such as two pins for a thumbstick, and replace the buttons on those
-pins. [Raspberry Pi pinouts and specifications](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+firmware uses those pins for buttons 21–23. This example replaces button 23
+(`Misc2`) on **GP28** with a potentiometer on the left stick's X axis. The
+standard configuration already advertises that stick.
+
+#### Wire the potentiometer
+
+With the board unplugged, disconnect the switch on GP28. Connect one outer
+terminal of a linear potentiometer to `3V3(OUT)` (header pin 36), the other to
+`AGND` (pin 33), and the wiper to `GP28` (pin 34). Keep the wiper voltage within
+the ADC range of 0 to approximately 3.3 V. The header pins are the same on both
+boards. [Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#non-wireless-board-layout)
+
+#### Make the firmware changes
+
+1. In [src/lib.rs](src/lib.rs), set `BUTTON_INPUT_COUNT` to `22`, remove
+   `Button::Misc2` from `BUTTON_ASSIGNMENTS`, and set `buttons.misc2` to `false`
+   in `device_config`. This keeps the remaining buttons in their original order.
+2. In [src/firmware.rs](src/firmware.rs), import the ADC types and add two fields
+   to `BoardPeripherals`.
+
+   ```rust
+   use embassy_rp::{
+       adc::{Adc, Blocking, Channel, Config as AdcConfig},
+       peripherals::{ADC, PIN_28},
+   };
+   ```
+
+   ```rust
+   pub adc: Peri<'static, ADC>,
+   pub analog_x_pin: Peri<'static, PIN_28>,
+   ```
+
+   In both [Pico](firmware/pico1/src/main.rs) and [Pico 2](firmware/pico2/src/main.rs)
+   entry points, remove `peripherals.PIN_28.into()` from `buttons` and add these
+   fields to the `BoardPeripherals` initializer.
+
+   ```rust
+   adc: peripherals.ADC,
+   analog_x_pin: peripherals.PIN_28,
+   ```
+
+3. In `src/firmware.rs`, add the ADC driver and channel to `struct Board<'d>`.
+   Initialize them in `run` alongside the digital inputs.
+
+   ```rust
+   // Fields in Board<'d>
+   adc: Adc<'d, Blocking>,
+   analog_x: Channel<'d>,
+   ```
+
+   ```rust
+   // Fields in the Board initializer in run
+   adc: Adc::new_blocking(hardware.adc, AdcConfig::default()),
+   analog_x: Channel::new_pin(hardware.analog_x_pin, Pull::None),
+   ```
+
+4. In `Board::read_input`, replace the `Some(GamepadInput { ... })` at the end
+   with the following. Subtracting the midpoint maps the ADC's `0..=4095` to the
+   stick's `-2048..=2047`. A failed read uses the midpoint and leaves X centered.
+
+   ```rust
+   let raw = self.adc.blocking_read(&mut self.analog_x).unwrap_or(2_048);
+   let x = i16::try_from(raw).unwrap_or(2_048) - 2_048;
+   Some(GamepadInput {
+       buttons,
+       left_stick: sinput_hid::Joystick { x, y: 0 },
+       ..GamepadInput::default()
+   })
+   ```
+
+5. [Build](#build-from-source) and [flash](#install-or-update-over-usb) the UF2
+   for your board. In the Driver Station's joystick view, turn the potentiometer
+   and check that the first axis moves through center. For this custom build,
+   update the count to `22` in `physical_inputs_avoid_dpad_bits` and expect
+   `misc2` to be `false` in `config_matches_advertised_capabilities` if you run
+   the host tests.
+
+For a two-axis thumbstick, repeat the pin and button changes for GP27 (button 22,
+`Misc1`), update the button count to `21`, and create a second `Channel` on the
+same ADC. Center that reading and put it in `left_stick.y`. If the physical
+stick centers away from the nominal midpoint, calibrate its center and apply a
+small dead zone.
 
 ## Project layout
 

@@ -22,6 +22,9 @@ pub const REPORT_PERIOD_US: u16 = 8_000;
 pub const CORRECT_PLAYER_SLOT: u8 = 1;
 
 /// Number of active-low button inputs exposed on the Pico headers.
+///
+/// If you move a pin to ADC, reduce this count, remove its entry from
+/// `BUTTON_ASSIGNMENTS`, and clear its button capability in `device_config`.
 pub const BUTTON_INPUT_COUNT: usize = 23;
 
 /// SINPUT controls assigned, in order, to GP3-GP22 and GP26-GP28.
@@ -94,6 +97,7 @@ pub fn device_config(mac_address: [u8; 6]) -> DeviceConfig {
         },
         motion: MotionCapabilities::default(),
         joysticks: JoystickCapabilities {
+            // These flags advertise both the axes and stick-click buttons.
             left: true,
             right: true,
         },
