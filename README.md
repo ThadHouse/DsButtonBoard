@@ -2,8 +2,9 @@
 
 Firmware for a USB button board built on a Raspberry Pi Pico (RP2040) or Pico 2
 (RP2350). The board presents itself as a SINPUT controller named `Button Board`,
-reports 23 active-low digital inputs, and shows Driver Station assignment and
-joystick color on dedicated LEDs. The onboard LED acts as a firmware heartbeat.
+reports 23 active-low digital inputs and one analog trigger, and shows Driver
+Station assignment and joystick color on dedicated LEDs. The onboard LED acts
+as a firmware heartbeat.
 
 [Build and customize a UF2](#build-from-source) to use a different slot, change
 the controls, or add analog inputs.
@@ -30,8 +31,10 @@ UF2 file, a USB data cable, and access to **BOOTSEL**.
    appears in the Driver Station's joystick view. Press and release each wired
    button and verify the intended input. Assign it to the expected slot (slot 2
    in the standard build) and check that the correct-slot LED lights. Move the
-   board to a different slot and check the wrong-slot LED. If the board has an
-   RGB LED, check it when the host sets a joystick color.
+   board to a different slot and check that the LED goes out. If an analog
+   trigger is wired, move it through its travel and verify that raw axis 4
+   follows it. If the board has an RGB LED, check it when the host sets a
+   joystick color.
 
 The CI builds use the pin assignments below and expect Driver Station slot 2
 (the third slot). If an artifact has expired or you need different settings,
@@ -62,42 +65,56 @@ internally to the onboard LED and is not exposed on the headers. Every button
 input uses an internal pull-up: wire a normally-open switch between its GPIO and
 GND. No physical input is assigned to a D-pad direction.
 
+If you wired a board using the earlier pinout, disconnect the old wrong-slot
+LED from GP1 and use this table to move the affected button wires and WS2812
+data wire before flashing. GP26 now serves as the analog trigger input.
+
 | GPIO | Purpose | SINPUT / SDL control | Electrical behavior |
 | --- | --- | --- | --- |
 | GP0 | Correct-slot LED | Player assignment | Active high when the board is assigned to `CORRECT_PLAYER_SLOT` |
-| GP1 | Wrong-slot LED | Player assignment | Active high when the board is unassigned or assigned to a different slot |
-| GP2 | Addressable RGB LED | Joystick RGB | WS2812 data, GRB byte order |
-| GP3 | Button 1 | South / A | Active-low input with pull-up |
-| GP4 | Button 2 | East / B | Active-low input with pull-up |
-| GP5 | Button 3 | West / X | Active-low input with pull-up |
-| GP6 | Button 4 | North / Y | Active-low input with pull-up |
-| GP7 | Button 5 | Left-stick click | Active-low input with pull-up |
-| GP8 | Button 6 | Right-stick click | Active-low input with pull-up |
-| GP9 | Button 7 | Left bumper | Active-low input with pull-up |
-| GP10 | Button 8 | Right bumper | Active-low input with pull-up |
-| GP11 | Button 9 | Left digital trigger | Active-low input with pull-up |
-| GP12 | Button 10 | Right digital trigger | Active-low input with pull-up |
-| GP13 | Button 11 | Left upper grip / paddle | Active-low input with pull-up |
-| GP14 | Button 12 | Right upper grip / paddle | Active-low input with pull-up |
-| GP15 | Button 13 | Start | Active-low input with pull-up |
-| GP16 | Button 14 | Select / Back | Active-low input with pull-up |
-| GP17 | Button 15 | Guide / Home | Active-low input with pull-up |
-| GP18 | Button 16 | Share / Capture | Active-low input with pull-up |
-| GP19 | Button 17 | Left lower grip / paddle | Active-low input with pull-up |
-| GP20 | Button 18 | Right lower grip / paddle | Active-low input with pull-up |
-| GP21 | Button 19 | Left touchpad click | Active-low input with pull-up |
-| GP22 | Button 20 | Right touchpad click | Active-low input with pull-up |
+| GP1 | Addressable RGB LED | Joystick RGB | WS2812 data, GRB byte order |
+| GP2 | Button 1 | South / A | Active-low input with pull-up |
+| GP3 | Button 2 | East / B | Active-low input with pull-up |
+| GP4 | Button 3 | West / X | Active-low input with pull-up |
+| GP5 | Button 4 | North / Y | Active-low input with pull-up |
+| GP6 | Button 5 | Left-stick click | Active-low input with pull-up |
+| GP7 | Button 6 | Right-stick click | Active-low input with pull-up |
+| GP8 | Button 7 | Left bumper | Active-low input with pull-up |
+| GP9 | Button 8 | Right bumper | Active-low input with pull-up |
+| GP10 | Button 9 | Left digital trigger | Active-low input with pull-up |
+| GP11 | Button 10 | Right digital trigger | Active-low input with pull-up |
+| GP12 | Button 11 | Left upper grip / paddle | Active-low input with pull-up |
+| GP13 | Button 12 | Right upper grip / paddle | Active-low input with pull-up |
+| GP14 | Button 13 | Start | Active-low input with pull-up |
+| GP15 | Button 14 | Select / Back | Active-low input with pull-up |
+| GP16 | Button 15 | Guide / Home | Active-low input with pull-up |
+| GP17 | Button 16 | Share / Capture | Active-low input with pull-up |
+| GP18 | Button 17 | Left lower grip / paddle | Active-low input with pull-up |
+| GP19 | Button 18 | Right lower grip / paddle | Active-low input with pull-up |
+| GP20 | Button 19 | Left touchpad click | Active-low input with pull-up |
+| GP21 | Button 20 | Right touchpad click | Active-low input with pull-up |
+| GP22 | Button 21 | Power / extra button | Active-low input with pull-up |
 | GP25 | Onboard LED | Firmware heartbeat | Active high for 5 seconds, then low for 1 second |
-| GP26 | Button 21 | Power / extra button | Active-low input with pull-up |
+| GP26 | Analog trigger | Left analog trigger / raw axis 4 | 0–3.3 V ADC input with pull-down |
 | GP27 | Button 22 | Misc 1 / extra button | Active-low input with pull-up |
 | GP28 | Button 23 | Misc 2 / extra button | Active-low input with pull-up |
 
-Use a suitable series resistor with each single-color LED. GP0 and GP1 source
-3.3 V when active. Give the Pico and WS2812 a common ground. For a production
+Use a suitable series resistor with the correct-slot LED. GP0 sources 3.3 V
+when active. Give the Pico and WS2812 a common ground. For a production
 board with a 5 V WS2812 supply, use a logic-level shifter or a WS2812-compatible
 part whose data input is specified for a 3.3 V signal.
 
 The GP25 heartbeat repeats for as long as the Embassy application is running.
+
+### Stock analog trigger
+
+With the board unplugged, connect the outer terminals of a 10 kΩ linear
+potentiometer to `3V3(OUT)` (header pin 36) and `AGND` (pin 33). Connect the
+wiper to GP26 (pin 31). The ADC reads 0–3.3 V, from released to fully pressed.
+You can leave GP26 open if you only need buttons. Its pull-down holds the
+trigger at the released end. The stock joystick reports the trigger on raw
+axis 4, from about `-1.0` to `+1.0` in robot code.
+[Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#non-wireless-board-layout)
 
 ### Player-slot behavior
 
@@ -106,10 +123,10 @@ Set it to the slot number shown in the Gamepad Tab, such as `0` for slot 0 or
 `1` for slot 1, then rebuild and flash the UF2 for your board.
 [Source setting](src/lib.rs)
 
-GP0 lights when the Driver Station assigns the board to that slot. GP1 lights
-at startup and whenever the board is unassigned or in a different slot. A USB
-reset or deconfiguration clears the assignment and turns off the joystick RGB
-LED until the host sends a new color.
+GP0 lights when the Driver Station assigns the board to that slot. It stays
+off at startup, while unassigned, and in other slots. Unplugging USB, resetting
+the bus, or deconfiguring the device clears the assignment and turns off the
+joystick RGB LED until the host sends a new color.
 
 SDL sends the slot number plus one over USB and reserves zero for an
 unassigned board. The firmware converts that value to the Driver Station slot
@@ -129,16 +146,17 @@ can drive its direction bits.
 
 The order of `BUTTON_ASSIGNMENTS` in [src/lib.rs](src/lib.rs) matches the order
 of GPIOs in the board's `buttons` array. For example, swap the first two entries,
-`Button::South` and `Button::East`, to make GP3 report East (B) and GP4 report
+`Button::South` and `Button::East`, to make GP2 report East (B) and GP3 report
 South (A). Rebuild and flash the UF2, then press both switches in the Driver
 Station's Gamepad Tab to see the new assignments.
 
 ### Analog inputs
 
 GP26, GP27, and GP28 can serve as ADC inputs on both boards. The standard
-firmware uses those pins for buttons 21–23. This example replaces button 23
-(`Misc2`) on **GP28** with a potentiometer on the left stick's X axis. The
-standard configuration already advertises that stick.
+firmware uses GP26 for the left trigger and GP27 and GP28 for buttons 22 and
+23. This example replaces button 23 (`Misc2`) on **GP28** with a potentiometer
+on the left stick's X axis. The standard configuration already advertises that
+stick.
 
 #### Wire the potentiometer
 
@@ -153,42 +171,31 @@ boards. [Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microco
 1. In [src/lib.rs](src/lib.rs), set `BUTTON_INPUT_COUNT` to `22`, remove
    `Button::Misc2` from `BUTTON_ASSIGNMENTS`, and set `buttons.misc2` to `false`
    in `device_config`. This keeps the remaining buttons in their original order.
-2. In [src/firmware.rs](src/firmware.rs), import the ADC types and add two fields
-   to `BoardPeripherals`.
+2. In [src/firmware.rs](src/firmware.rs), import `PIN_28` and add a field to
+   `BoardPeripherals`.
 
    ```rust
-   use embassy_rp::{
-       adc::{Adc, Blocking, Channel, Config as AdcConfig},
-       peripherals::{ADC, PIN_28},
-   };
-   ```
-
-   ```rust
-   pub adc: Peri<'static, ADC>,
    pub analog_x_pin: Peri<'static, PIN_28>,
    ```
 
    In both [Pico](firmware/pico1/src/main.rs) and [Pico 2](firmware/pico2/src/main.rs)
-   entry points, remove `peripherals.PIN_28.into()` from `buttons` and add these
-   fields to the `BoardPeripherals` initializer.
+   entry points, remove `peripherals.PIN_28.into()` from `buttons` and add the
+   pin to the `BoardPeripherals` initializer.
 
    ```rust
-   adc: peripherals.ADC,
    analog_x_pin: peripherals.PIN_28,
    ```
 
-3. In `src/firmware.rs`, add the ADC driver and channel to `struct Board<'d>`.
-   Initialize them in `run` alongside the digital inputs.
+3. In `src/firmware.rs`, add another channel to `struct Board<'d>` and
+   initialize it in `run`. It uses the ADC driver that already reads GP26.
 
    ```rust
-   // Fields in Board<'d>
-   adc: Adc<'d, Blocking>,
+   // Field in Board<'d>
    analog_x: Channel<'d>,
    ```
 
    ```rust
-   // Fields in the Board initializer in run
-   adc: Adc::new_blocking(hardware.adc, AdcConfig::default()),
+   // Field in the Board initializer in run
    analog_x: Channel::new_pin(hardware.analog_x_pin, Pull::None),
    ```
 
@@ -202,6 +209,7 @@ boards. [Raspberry Pi pinouts](https://www.raspberrypi.com/documentation/microco
    Some(GamepadInput {
        buttons,
        left_stick: sinput_hid::Joystick { x, y: 0 },
+       left_trigger,
        ..GamepadInput::default()
    })
    ```
@@ -280,10 +288,55 @@ cargo xtask pico2 --release --locked
 
 ### Custom build examples
 
-- [Match a different Driver Station slot](#player-slot-behavior) by setting the expected slot for the indicator LEDs.
+- [Match a different Driver Station slot](#player-slot-behavior) by setting the expected slot for the indicator LED.
 - [Select joystick or gamepad mode](#driver-station-classification) by changing the advertised SINPUT sub-product.
 - [Swap two button assignments](#change-a-button-assignment) by editing the control list.
 - [Add a potentiometer or thumbstick](#analog-inputs) by using a GPIO as an ADC channel.
+- [Control custom outputs](#control-custom-outputs) using joystick RGB or rumble commands.
+
+### Control custom outputs
+
+A custom build can use SINPUT output commands for indicators or other
+logic-level outputs. Pass the GPIO through `BoardPeripherals` in both board
+entry points, initialize it as an output on `Board` in `run`, and update it
+in a `Hooks` callback. If you reuse a button GPIO, remove it from the
+`buttons` array and update the shared button assignments and count. Check
+that the advertised button capabilities still match your layout.
+[Board hooks](src/firmware.rs) · [Board configuration](src/lib.rs)
+
+In WPILib robot code, use the board's current Driver Station slot as the HID
+port. The Java examples below use `var board = DriverStation.getGenericHID(2);`
+for a board in slot 2.
+[WPILib Java](https://github.com/wpilibsuite/allwpilib/blob/main/wpilibj/src/main/java/org/wpilib/driverstation/GenericHID.java#L474-L520) · [WPILib C++](https://github.com/wpilibsuite/allwpilib/blob/main/wpilibc/src/main/native/include/wpi/driverstation/GenericHID.hpp)
+
+- **Joystick RGB.** The standard firmware advertises RGB support and receives
+  color commands in `set_joystick_rgb`. Read the three 8-bit channels with
+  `rgb_channels(rgb)`. For example, use a nonzero red value to turn on an
+  indicator, or use the red value as a PWM brightness setting. Keep the
+  existing `RGB_LED.signal` call if you also want the WS2812 to display the
+  color.
+
+  Use `GenericHID.setLeds(r, g, b)` in Java or `GenericHID::SetLeds(r, g, b)`
+  in C++. Each channel takes an integer from 0 to 255. For example, call
+  `board.setLeds(255, 0, 0)` to send full red.
+
+- **Rumble.** Set `rumble: true` in `device_config` and implement
+  `set_rumble` on `Board`. The `StereoRumble` request carries left and right
+  amplitudes from 0 to 255. For example, turn on an output when
+  `rumble.left.amplitude` is nonzero.
+
+  Use `GenericHID.setRawRumble` in Java or `GenericHID::SetRawRumble` in C++.
+  Each channel takes a 16-bit integer. The SINPUT report carries the upper
+  byte, so shift an 8-bit output mask left by 8. For example, in Java call
+  `board.setRawRumble(GenericHID.RumbleType.LEFT_RUMBLE, 0b0000_0101 << 8)`
+  to send `0b0000_0101` to `rumble.left.amplitude`.
+  Map bits 0 and 2 to outputs 1 and 3 to turn on those outputs, and send
+  zero to turn off all outputs on that channel.
+
+Initialize custom outputs to off and clear them on a zero command. The USB
+session reset already sends RGB zero through `set_joystick_rgb`. Clear any
+rumble-driven outputs through `hooks_mut()` in `Controller::end_usb_session`
+as well.
 
 ### Optional SWD debugging
 

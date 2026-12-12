@@ -38,10 +38,13 @@ async fn main(spawner: Spawner) {
         pio: peripherals.PIO0,
         dma: peripherals.DMA_CH0,
         correct_slot_led: peripherals.PIN_0,
-        wrong_slot_led: peripherals.PIN_1,
-        rgb_led: peripherals.PIN_2,
+        rgb_led: peripherals.PIN_1,
+        vbus_sense: peripherals.PIN_24,
         watchdog_led: peripherals.PIN_25,
+        adc: peripherals.ADC,
+        left_trigger: peripherals.PIN_26,
         buttons: [
+            peripherals.PIN_2.into(),
             peripherals.PIN_3.into(),
             peripherals.PIN_4.into(),
             peripherals.PIN_5.into(),
@@ -62,10 +65,7 @@ async fn main(spawner: Spawner) {
             peripherals.PIN_20.into(),
             peripherals.PIN_21.into(),
             peripherals.PIN_22.into(),
-            peripherals.PIN_26.into(),
             peripherals.PIN_27.into(),
-            // For the README's analog example, move GP28 out of this list and
-            // pass peripherals.PIN_28 and peripherals.ADC to the shared firmware.
             peripherals.PIN_28.into(),
         ],
     };

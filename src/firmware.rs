@@ -1,10 +1,15 @@
 use core::cell::{Cell, RefCell};
 
-use embassy_futures::{join::join5, select::select};
+use embassy_futures::{
+    join::{join, join5},
+    select::select,
+};
 use embassy_rp::{
-    Peri, bind_interrupts,
+    Peri,
+    adc::{Adc, Blocking, Channel, Config as AdcConfig},
+    bind_interrupts,
     gpio::{AnyPin, Input, Level, Output, Pull},
-    peripherals::{DMA_CH0, PIN_0, PIN_1, PIN_2, PIN_25, PIO0, USB},
+    peripherals::{ADC, DMA_CH0, PIN_0, PIN_1, PIN_24, PIN_25, PIN_26, PIO0, USB},
     pio::{self, Pio},
     pio_programs::ws2812::{Grb, PioWs2812, PioWs2812Program},
     usb::{Driver as UsbDriver, InterruptHandler as UsbInterruptHandler},
@@ -50,29 +55,20 @@ pub struct BoardPeripherals {
     pub pio: Peri<'static, PIO0>,
     pub dma: Peri<'static, DMA_CH0>,
     pub correct_slot_led: Peri<'static, PIN_0>,
-    pub wrong_slot_led: Peri<'static, PIN_1>,
-    pub rgb_led: Peri<'static, PIN_2>,
+    pub rgb_led: Peri<'static, PIN_1>,
+    pub vbus_sense: Peri<'static, PIN_24>,
     pub watchdog_led: Peri<'static, PIN_25>,
-    // Pass analog pins separately with their concrete pin types and the ADC peripheral.
+    pub adc: Peri<'static, ADC>,
+    pub left_trigger: Peri<'static, PIN_26>,
+    // Pass additional ADC pins separately with their concrete pin types.
     pub buttons: [Peri<'static, AnyPin>; BUTTON_INPUT_COUNT],
 }
 
 struct Board<'d> {
     buttons: [Input<'d>; BUTTON_INPUT_COUNT],
     correct_slot_led: Output<'d>,
-    wrong_slot_led: Output<'d>,
-}
-
-impl Board<'_> {
-    fn update_player_leds(&mut self, player_number: u8) {
-        if player_slot_is_correct(player_number) {
-            self.correct_slot_led.set_high();
-            self.wrong_slot_led.set_low();
-        } else {
-            self.correct_slot_led.set_low();
-            self.wrong_slot_led.set_high();
-        }
-    }
+    adc: Adc<'d, Blocking>,
+    left_trigger: Channel<'d>,
 }
 
 impl Hooks for Board<'_> {
@@ -89,16 +85,19 @@ impl Hooks for Board<'_> {
             buttons.set(button, input.is_low());
         }
 
-        // Sample any added ADC channels here. Center a 12-bit reading before
-        // assigning it to a stick axis. See the README's analog input example.
+        // Triggers take the raw 12-bit reading. Center readings for added stick
+        // axes as shown in the README's analog input example.
+        let left_trigger = self.adc.blocking_read(&mut self.left_trigger).unwrap_or(0);
         Some(GamepadInput {
             buttons,
+            left_trigger,
             ..GamepadInput::default()
         })
     }
 
     fn set_player_leds(&mut self, player_number: u8) {
-        self.update_player_leds(player_number);
+        self.correct_slot_led
+            .set_level(Level::from(player_slot_is_correct(player_number)));
     }
 
     fn set_joystick_rgb(&mut self, rgb: u32) {
@@ -109,6 +108,7 @@ impl Hooks for Board<'_> {
 struct Controller<'d> {
     // USB callbacks and report generation borrow the engine within a single task.
     sinput: RefCell<Sinput<Board<'d>>>,
+    vbus_present: Cell<bool>,
     configured: Cell<bool>,
     session_ended: Signal<CriticalSectionRawMutex, ()>,
 }
@@ -146,7 +146,7 @@ impl UsbHandler for UsbEventHandler<'_, '_> {
     }
 
     fn configured(&mut self, configured: bool) {
-        if configured {
+        if configured && self.controller.vbus_present.get() {
             self.controller.configured.set(true);
             defmt::info!("SINPUT USB configured");
         } else {
@@ -167,7 +167,6 @@ fn make_usb_config(serial_number: &str) -> UsbConfig<'_> {
     config.manufacturer = Some("FIRST");
     config.product = Some("Button Board");
     config.serial_number = Some(serial_number);
-    config.supports_remote_wakeup = true;
     config.composite_with_iads = false;
     config.max_power = 350;
     config
@@ -224,14 +223,16 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     let serial_bytes = usb_serial_number(identity);
     let serial_number = core::str::from_utf8(&serial_bytes).unwrap_or("000000000000");
 
-    let mut board = Board {
+    let board = Board {
         buttons: hardware.buttons.map(|pin| Input::new(pin, Pull::Up)),
         correct_slot_led: Output::new(hardware.correct_slot_led, Level::Low),
-        wrong_slot_led: Output::new(hardware.wrong_slot_led, Level::Low),
+        adc: Adc::new_blocking(hardware.adc, AdcConfig::default()),
+        // Keep the trigger released when no potentiometer is wired.
+        left_trigger: Channel::new_pin(hardware.left_trigger, Pull::Down),
     };
-    board.update_player_leds(0);
     let controller = Controller {
         sinput: RefCell::new(Sinput::new(device_config(identity), board)),
+        vbus_present: Cell::new(false),
         configured: Cell::new(false),
         session_ended: Signal::new(),
     };
@@ -287,7 +288,18 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     let mut usb = builder.build();
     let (reader, mut writer) = hid.split();
 
-    let usb_fut = usb.run();
+    let vbus_fut = async {
+        let mut vbus = Input::new(hardware.vbus_sense, Pull::None);
+        loop {
+            vbus.wait_for_high().await;
+            controller.vbus_present.set(true);
+            vbus.wait_for_low().await;
+            // The RP USB driver does not report VBUS removal.
+            controller.vbus_present.set(false);
+            controller.end_usb_session();
+        }
+    };
+    let usb_fut = join(vbus_fut, usb.run());
     let input_fut = async {
         let mut ticker = Ticker::every(Duration::from_micros(u64::from(REPORT_PERIOD_US)));
 

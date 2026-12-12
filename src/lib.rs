@@ -26,7 +26,7 @@ pub const CORRECT_PLAYER_SLOT: u8 = 2;
 /// `BUTTON_ASSIGNMENTS`, and clear its button capability in `device_config`.
 pub const BUTTON_INPUT_COUNT: usize = 23;
 
-/// SINPUT controls assigned, in order, to GP3-GP22 and GP26-GP28.
+/// SINPUT controls assigned, in order, to GP2-GP22, GP27, and GP28.
 ///
 /// D-pad controls are intentionally absent so none of the physical inputs are
 /// converted into an SDL POV/hat direction.
@@ -103,7 +103,7 @@ pub fn device_config(mac_address: [u8; 6]) -> DeviceConfig {
             right: true,
         },
         triggers: TriggerCapabilities {
-            left: false,
+            left: true,
             right: false,
         },
         rumble: false,
@@ -158,7 +158,7 @@ mod tests {
         assert!(!config.buttons.dpad);
         assert!(config.buttons.misc1 && config.buttons.misc2);
         assert!(config.joysticks.left && config.joysticks.right);
-        assert!(!config.triggers.left && !config.triggers.right);
+        assert!(config.triggers.left && !config.triggers.right);
         assert!(!config.rumble);
         assert!(config.leds.player && config.leds.joystick_rgb);
         assert_eq!(config.gamepad_type, GamepadType::Standard);
