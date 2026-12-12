@@ -37,11 +37,20 @@ non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
 
 ## Driver Station classification
 
-Support for this board was introduced in
-[FIRST Driver Station 2027 Alpha 7](https://github.com/wpilibsuite/FirstDriverStation-Public/releases/tag/v2027.0.0-alpha-7).
-The SINPUT feature response intentionally sets `sub_product` to `0x1F`. This
-selects joystick handling in compatible FIRST Driver Station versions. Changing
-the value to `0x00` selects gamepad handling.
+The standard Pico and Pico 2 builds both appear as joysticks in the FIRST
+Driver Station. The firmware's SINPUT `sub_product` setting selects the mode.
+
+| `sub_product` | Driver Station mode |
+| --- | --- |
+| `0x1F` (default) | Joystick with raw buttons and axes |
+| `0x00` | Gamepad with gamepad mapping |
+
+To change the mode, edit `sub_product` in `device_config` in
+[src/lib.rs](src/lib.rs). [Build the firmware](#build-from-source) for your
+board and [flash the new UF2](#install-or-update-over-usb). Check your button
+and axis assignments in the Driver Station's Gamepad Tab after switching modes.
+If you run the host tests for a custom build, update the expected `sub_product`
+value in `config_matches_advertised_capabilities`.
 
 ## Pin assignment
 
