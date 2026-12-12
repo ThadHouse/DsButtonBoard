@@ -14,14 +14,12 @@ the controls, or add analog inputs.
 You can install the firmware or update an existing board with a board-specific
 UF2 file, a USB data cable, and access to **BOOTSEL**.
 
-| Board | CI artifact | Firmware file | BOOTSEL drive |
-| --- | --- | --- | --- |
-| Raspberry Pi Pico (RP2040) | `firmware-pico1` | `pico-controller-pico1.uf2` | `RPI-RP2` |
-| Raspberry Pi Pico 2 (RP2350) | `firmware-pico2` | `pico-controller-pico2.uf2` | `RP2350` |
+| Board | Firmware file | BOOTSEL drive |
+| --- | --- | --- |
+| Raspberry Pi Pico (RP2040) | `pico-controller-pico1.uf2` | `RPI-RP2` |
+| Raspberry Pi Pico 2 (RP2350) | `pico-controller-pico2.uf2` | `RP2350` |
 
-1. Sign in to GitHub and open a successful `main` run. Download the matching
-   artifact from **Artifacts** at the bottom of the run and extract the UF2 from
-   the ZIP. [Actions → CI](https://github.com/ThadHouse/DsButtonBoard/actions/workflows/ci.yml)
+1. Download the matching `.uf2` file from **Assets** on the latest GitHub release.
 2. Unplug the board, hold **BOOTSEL**, and reconnect it over USB. Release the
    button when the drive appears.
 3. Copy the matching `.uf2` file to the drive. The drive ejects automatically and
@@ -36,9 +34,9 @@ UF2 file, a USB data cable, and access to **BOOTSEL**.
    follows it. If the board has an RGB LED, check it when the host sets a
    joystick color.
 
-The CI builds use the pin assignments below and expect Driver Station slot 2
-(the third slot). If an artifact has expired or you need different settings,
-use the [source build instructions](#build-from-source). This project targets the
+The release builds use the pin assignments below and expect Driver Station slot 2
+(the third slot). For different settings, use the
+[source build instructions](#build-from-source). This project targets the
 non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
 
 ## Driver Station classification
