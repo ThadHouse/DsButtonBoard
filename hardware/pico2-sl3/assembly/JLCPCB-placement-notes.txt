@@ -1,0 +1,41 @@
+Rev 9 / Assembly B3 placement notes
+DS-Button-Board-Pico2-SL3-R9 — component side up, USB edge at top.
+
+D2 = C524052 (TONYU DY-S505016/RGBC/6812F-NL-1T), top-emitting,
+mounted on the front. With USB at the top, put the chamfer in the
+upper-left corner at pad 3 (GND). Pad 1 (+5 V) is lower-right, pad 2
+(unused DOUT) upper-right, and pad 4 (DIN) lower-left.
+Assembly B3 uses 0° in the JLCPCB CPL for C524052. This corrects the
+180° rotation seen in the JLCPCB preview on the Pico carrier. The KiCad
+footprint and generic KiCad position exports retain their nominal 180°.
+Check the part in the actual assembly preview. If the
+preview is absent or unclear, ask JLCPCB to confirm this pad map.
+
+J1–J26 are hand-installed; do not populate them at JLCPCB.
+
+J27 and J28 = C2897383. Mount both as vertical rows parallel to the long
+board edges. Each socket fits directly over its own 20 finished holes.
+The JLCPCB CPL uses a 90-degree rotation with unchanged centroids to
+match the vendor model. PTH pad 1 (square) is at the USB end of each row.
+The KiCad footprints were already vertical and were not moved or rotated.
+
+SOT-23 placement correction (component side up, USB edge at top)
+----------------------------------------------------------------
+Q1, U2, U3, U4, and U5 use the JLCPCB CPL angle 180 degrees. This is a
+part-library rotation correction, not a KiCad footprint change.
+Pin 1 of all five parts is at the upper-left pad.
+
+Q1 (C20917) must have its two-lead side on the left and single lead on
+the right. U2 and U3 (C7484) must have the three-lead side on the left
+and two-lead side on the right. For U4 and U5 (C55266), both sides have
+three leads, so use the package's pin-1 index at the upper-left
+silkscreen triangle. Do not align using the magenta preview dot alone.
+
+
+
+Green indicator orientation, with USB at the top
+
+D1 is C2297 (KENTO KT-0805G). Pin 1 (cathode) lands on the
+right-hand pad, and pin 2 (anode) on the left.
+Compare the cathode marking to the pad positions in the actual
+JLCPCB preview. The nominal CPL angles are unchanged.

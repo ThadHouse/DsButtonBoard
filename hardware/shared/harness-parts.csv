@@ -1,0 +1,8 @@
+Item,Qty for maximum buildout,Part or spec,Detail
+3-pin SL female housing,25,Molex 50-57-9403,"Buttons, trigger and slot LED"
+4-pin SL female housing,1,Molex 50-57-9404,Remote RGB only
+Gold female SL terminal,78,Molex 16-02-0103,"22–24 AWG, gold contact; only crimp populated cavities"
+Switches,23,Normally-open dry contact,Connect between pins 1 and 3
+Trigger,1,10 kΩ linear potentiometer,Optional
+Remote slot LED,1,Bare low-forward-voltage indicator LED,"Anode to 3, cathode to 1"
+Remote RGB pixel,1,5 V WS2812-compatible GRB pixel,"One pixel, 60 mA maximum"
