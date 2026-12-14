@@ -1,10 +1,13 @@
 # FIRST Driver Station Button Board
 
-Firmware for a USB button board built on a Raspberry Pi Pico (RP2040) or Pico 2
-(RP2350). The board presents itself as a SINPUT controller named `Button Board`,
-reports 23 active-low digital inputs and one analog trigger, and shows Driver
-Station assignment and joystick color on dedicated LEDs. The onboard LED acts
-as a firmware heartbeat.
+Build a USB button board for the FIRST Driver Station. Wire switches directly
+to a Raspberry Pi Pico (RP2040) or Pico 2 (RP2350), or use the
+[Pico 2 SL3 carrier](#pico-2-sl3-carrier) for pluggable Molex SL harnesses.
+
+The firmware presents a SINPUT controller named `Button Board` with 23
+active-low digital inputs and one analog trigger. Dedicated LEDs show the
+Driver Station slot assignment and joystick color. The Pico's own LED shows
+the firmware heartbeat.
 
 [Build and customize a UF2](#build-from-source) to use a different slot, change
 the controls, or add analog inputs.
@@ -17,15 +20,16 @@ UF2 file, a USB data cable, and access to **BOOTSEL**.
 | Board | Firmware file | BOOTSEL drive |
 | --- | --- | --- |
 | Raspberry Pi Pico (RP2040) | `pico-controller-pico1.uf2` | `RPI-RP2` |
-| Raspberry Pi Pico 2 (RP2350) | `pico-controller-pico2.uf2` | `RP2350` |
+| Raspberry Pi Pico 2 (RP2350), including the SL3 carrier | `pico-controller-pico2.uf2` | `RP2350` |
 
-1. Download the matching `.uf2` file from **Assets** on the latest GitHub release.
+1. Download the matching `.uf2` file from **Assets** on the
+   [latest GitHub release](https://github.com/wpilibsuite/DsButtonBoard/releases/latest).
 2. Unplug the board, hold **BOOTSEL**, and reconnect it over USB. Release the
    button when the drive appears.
 3. Copy the matching `.uf2` file to the drive. The drive ejects automatically and
    the board reboots. You can repeat these steps to restore an earlier UF2.
    [Raspberry Pi BOOTSEL instructions](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
-4. Check that the onboard LED shows its heartbeat and that `Button Board`
+4. Check that the Pico's own LED shows its heartbeat and that `Button Board`
    appears in the Driver Station's joystick view. Press and release each wired
    button and verify the intended input. Assign it to the expected slot (slot 2
    in the standard build) and check that the correct-slot LED lights. Move the
@@ -38,6 +42,36 @@ The release builds use the pin assignments below and expect Driver Station slot 
 (the third slot). For different settings, use the
 [source build instructions](#build-from-source). This project targets the
 non-wireless Pico and Pico 2, which both have their onboard LED on GP25.
+
+## Pico 2 SL3 carrier
+
+The optional [SL3 carrier](hardware/README.md) is a 70 × 90 mm, two-layer
+board. The [R9 ordering guide](hardware/pico2-sl3/README.md#design-and-ordering)
+links to the KiCad project, Gerbers, and matching B3 assembly files. Check
+the JLCPCB preview against the [placement notes](hardware/pico2-sl3/assembly/JLCPCB-placement-notes.txt),
+especially the orientation of RGB LED D2 and the Pico sockets.
+
+The assembler fits the sockets (J27 and J28). Hand-solder the Molex SL
+headers (J1–J26) and supply a [Pico 2 with factory headers](https://pip.raspberrypi.com/categories/1264-raspberry-pi-pico-2-h)
+(`SC1632`). Seat the Pico with its Micro-USB port facing **USB END**.
+
+Unplug USB before wiring. Use the [top view](hardware/pico2-sl3/DS-Button-Board-Pico2-SL3-Top.png)
+to find each port. The square pad marks pin 1. J15–J24 face the opposite
+way from J1–J14, so use the [Molex circuit numbers](hardware/shared/connector-pinout.csv)
+when making cables.
+
+| Carrier port | Wiring | Default joystick behavior |
+| --- | --- | --- |
+| J1–J23 · B00–B22 | Normally open switch between pins 1 and 3. Leave pin 2 open. | The B label gives the raw button index. J1 is button 0 and J23 is button 22. |
+| J24 · TRIGGER | 10 kΩ linear potentiometer across pins 1 and 2, wiper on 3. Leave unplugged if unused. | GP26 reports raw axis 4. |
+| J25 · SLOT | Optional bare, low-forward-voltage LED with cathode on 1 and anode on 3. | The external LED and green D1 light in [slot 2](#player-slot-behavior) by default. |
+| J26 · 5V RGB | One 5 V WS2812-compatible GRB pixel, 60 mA maximum. Pin 1 is data, 2 is 5 V, 3 is GND, and 4 is unused. | The remote pixel mirrors the joystick color on D2. |
+
+**The pinout printed on the back applies only to the three-pin ports.**
+J1–J25 share a protected 3.3 V output on pin 2 with an **80 mA total**
+budget. J26 has a separate 5 V output. Do not connect either supply to
+external power. See the [wiring and mounting guide](hardware/shared/README.md)
+and [harness parts list](hardware/shared/harness-parts.csv).
 
 ## Driver Station classification
 
@@ -105,10 +139,13 @@ data wire before flashing. GP26 now serves as the analog trigger input.
 | GP27 | Button 21 | Misc 1 / extra button | Active-low input with pull-up |
 | GP28 | Button 22 | Misc 2 / extra button | Active-low input with pull-up |
 
-Use a suitable series resistor with the correct-slot LED. GP0 sources 3.3 V
-when active. Give the Pico and WS2812 a common ground. For a production
-board with a 5 V WS2812 supply, use a logic-level shifter or a WS2812-compatible
-part whose data input is specified for a 3.3 V signal.
+When wiring directly to a Pico, use a suitable series resistor with the
+correct-slot LED. GP0 sources 3.3 V when active. Give the Pico and WS2812 a
+common ground. For a 5 V WS2812 supply, use a logic-level shifter or a pixel
+whose data input accepts a 3.3 V signal. The SL3 carrier includes the slot
+LED resistor and separate 5 V data buffers for D2 and J26. Both Pico builds
+wait 350 µs after each RGB write so the pixels can latch the color before
+the next update.
 
 The GP25 heartbeat repeats for as long as the Embassy application is running.
 
@@ -242,6 +279,9 @@ DsButtonBoard/
 |-- firmware/
 |   |-- pico1/       # RP2040 entry point and memory map
 |   `-- pico2/       # RP2350 entry point and memory map
+|-- hardware/
+|   |-- pico2-sl3/   # KiCad project, fabrication and assembly files
+|   `-- shared/      # Connector pinout, harness parts, and mounting dimensions
 |-- sinput-hid/      # In-tree, transport-independent SINPUT implementation
 |-- xtask/           # Host build task for ELF-to-UF2 conversion
 `-- src/
@@ -271,7 +311,7 @@ UF2 conversion uses the `elf2uf2-core` library from
 [`elf2uf2-rs`](https://github.com/JoNil/elf2uf2-rs), which Cargo fetches at the
 pinned Git revision.
 
-Run the command for your board to build a release UF2.
+Run the command for your board. The SL3 carrier uses the standard Pico 2 build.
 
 ```sh
 cargo build-pico1
@@ -394,4 +434,5 @@ limited time. See [GitHub's artifact download instructions](https://docs.github.
 
 ## License
 
-MIT-0. See `LICENSE`.
+See the [MIT-0 license](LICENSE) and the
+[notices included with the carrier design](hardware/pico2-sl3/licenses/).

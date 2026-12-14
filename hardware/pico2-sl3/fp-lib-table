@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "DSLED")(type "KiCad")(uri "${KIPRJMOD}/DSLED.pretty")(options "")(descr "Manufacturer-specific RGB LED footprint"))
+)

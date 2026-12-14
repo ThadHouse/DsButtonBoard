@@ -47,6 +47,11 @@ bind_interrupts!(struct Irqs {
 
 const USB_PACKET_SIZE: usize = 64;
 
+// WS2812B-V5/V6 receivers need more than 280 us of low time to latch.
+// Also covers SK6812 variants. Delay after the driver's write (the 55 us
+// built into that driver already outlasts this single 30 us pixel frame).
+const RGB_RESET_GAP_US: u64 = 350;
+
 static RGB_LED: Signal<CriticalSectionRawMutex, [u8; 3]> = Signal::new();
 
 /// Board resources shared by the Pico and Pico 2 firmware entry points.
@@ -337,6 +342,7 @@ pub async fn run(hardware: BoardPeripherals, identity: [u8; 6]) {
     let rgb_fut = async {
         ws2812.write(&[RGB8::default()]).await;
         loop {
+            Timer::after_micros(RGB_RESET_GAP_US).await;
             let [r, g, b] = RGB_LED.wait().await;
             ws2812.write(&[RGB8::new(r, g, b)]).await;
         }
